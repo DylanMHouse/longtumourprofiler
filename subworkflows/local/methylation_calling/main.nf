@@ -11,7 +11,7 @@ workflow METHYLATION_CALLING {
 
     main:
 
-    LIFTOVER_LIFTOVER(ch_bedmethyl, 9, ch_chain)
+    LIFTOVER_LIFTOVER(ch_bedmethyl, 8, ch_chain)
 
     BEDTOOLS_INTERSECT(
         LIFTOVER_LIFTOVER.out.mapped.combine(ch_probes.map { _meta, bed -> bed }),

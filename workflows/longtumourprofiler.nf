@@ -322,6 +322,12 @@ workflow LONGTUMOURPROFILER {
     def ch_ascat_rt = params.ascat_rt
         ? channel.fromPath(params.ascat_rt, type: 'any', checkIfExists: true).first()
         : channel.value([])
+    def ch_savana_blacklist = params.savana_blacklist
+        ? channel.fromPath(params.savana_blacklist, checkIfExists: true).first()
+        : channel.value([])
+    def ch_severus_vntr_bed = params.severus_vntr_bed
+        ? channel.fromPath(params.severus_vntr_bed, checkIfExists: true).map { bed -> tuple([id: "vntr"], bed) }.first()
+        : channel.value([[:], []])
 
 
 
@@ -672,6 +678,8 @@ workflow LONGTUMOURPROFILER {
         ch_ascat_loci,
         ch_ascat_gc,
         ch_ascat_rt,
+        ch_savana_blacklist,
+        ch_severus_vntr_bed,
     )
 
     /*

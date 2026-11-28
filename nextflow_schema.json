@@ -434,6 +434,18 @@
         "savana_contigs": {
             "type": "string"
         },
+        "savana_blacklist": {
+            "type": "string",
+            "format": "file-path",
+            "exists": true,
+            "description": "BED of regions SAVANA CNA leaves out of copy number calling"
+        },
+        "severus_vntr_bed": {
+            "type": "string",
+            "format": "file-path",
+            "exists": true,
+            "description": "Tandem repeat BED passed to Severus as --vntr-bed"
+        },
         "wakhan": {
             "type": "boolean",
             "description": "Call haplotype-specific copy number alterations in tumour-normal pairs with Wakhan. Needs --phasing"

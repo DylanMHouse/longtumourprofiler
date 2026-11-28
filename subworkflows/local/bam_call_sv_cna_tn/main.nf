@@ -18,6 +18,8 @@ workflow BAM_CALL_SV_CNA_TN {
     ch_ascat_loci // channel: path(loci_files)
     ch_ascat_gc // channel: path(gc_file) or []
     ch_ascat_rt // channel: path(rt_file) or []
+    ch_savana_blacklist // channel: path(bed) or []
+    ch_severus_vntr_bed // channel: [ val(meta), path(bed) ] or [ [:], [] ]
 
     main:
 
@@ -39,27 +41,38 @@ workflow BAM_CALL_SV_CNA_TN {
         SAVANA_RUN_LOWMEM.out.sv_breakpoints_vcf
     )
 
-    ch_savana_cna_input = ch_tumour_normal
-        .join(SAVANA_RUN_LOWMEM.out.sv_breakpoints_vcf, by: 0)
-        .map { tumour_meta, tumour_bam, tumour_bai, _normal_meta, normal_bam, normal_bai, breakpoints ->
-            [tumour_meta, tumour_bam, tumour_bai, normal_bam, normal_bai, [], [], breakpoints]
+    // The phased germline SNVs rekeyed to the paired tumour, or [] for each tumour without --phasing
+    def ch_tumour_bams = ch_tumour_normal.map { tumour_meta, tumour_bam, tumour_bai, _normal_meta, normal_bam, normal_bai ->
+        [tumour_meta, tumour_bam, tumour_bai, normal_bam, normal_bai]
+    }
+    def ch_tumour_bams_phased_vcf = params.phasing
+        ? ch_tumour_normal
+            .map { tumour_meta, _tumour_bam, _tumour_bai, normal_meta, _normal_bam, _normal_bai -> [normal_meta, tumour_meta] }
+            .combine(ch_normal_phased_vcf, by: 0)
+            .map { _normal_meta, tumour_meta, normal_vcf -> [tumour_meta, normal_vcf] }
+            .join(ch_tumour_bams, by: 0)
+            .map { tumour_meta, normal_vcf, tumour_bam, tumour_bai, normal_bam, normal_bai ->
+                [tumour_meta, tumour_bam, tumour_bai, normal_bam, normal_bai, normal_vcf]
+            }
+        : ch_tumour_bams.map { row -> row + [[]] }
+
+    ch_savana_cna_input = ch_tumour_bams_phased_vcf
+        .join(SAVANA_CLASSIFY.out.somatic_vcf, by: 0)
+        .map { tumour_meta, tumour_bam, tumour_bai, normal_bam, normal_bai, normal_vcf, breakpoints ->
+            [tumour_meta, tumour_bam, tumour_bai, normal_bam, normal_bai, normal_vcf, [], breakpoints]
         }
 
     SAVANA_CNA(
         ch_savana_cna_input,
         ch_fasta_fai,
         [],
-        [],
+        ch_savana_blacklist,
         '',
     )
 
-    ch_severus_input = ch_tumour_normal.map { tumour_meta, tumour_bam, tumour_bai, _normal_meta, normal_bam, normal_bai ->
-        [tumour_meta, tumour_bam, tumour_bai, normal_bam, normal_bai, []]
-    }
-
     SEVERUS_LOWMEM(
-        ch_severus_input,
-        [[], []],
+        ch_tumour_bams_phased_vcf,
+        ch_severus_vntr_bed,
     )
 
     def ch_wakhan_outdir = channel.empty()
