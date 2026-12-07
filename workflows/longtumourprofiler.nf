@@ -26,6 +26,7 @@ include { VCF_REPORT_PCGR } from '../subworkflows/local/vcf_report_pcgr'
 include { PHARMCAT_PIPELINE } from '../modules/local/pharmcat/pipeline/main'
 include { HLALOH } from '../modules/local/hlaloh/main'
 include { SCARHRD } from '../modules/local/scarhrd/main'
+include { PURITYPLOIDY_RECONCILE } from '../modules/local/purityploidy/reconcile/main'
 include { PYCLONEVI_PREPARE } from '../modules/local/pyclonevi/prepare/main'
 include { PYCLONEVI_FIT } from '../modules/local/pyclonevi/fit/main'
 include { PHYCLONE_RUN } from '../modules/local/phyclone/run/main'
@@ -391,7 +392,6 @@ workflow LONGTUMOURPROFILER {
 
     if (params.coverage) {
         MOSDEPTH(
-            // wrap the bed so an empty [] still fills the bed slot: [ meta, bam, bai, bed ]
             ch_input_bam.combine(ch_intervals.map { bed -> [bed] }),
             ch_fasta,
             [],
@@ -772,6 +772,21 @@ workflow LONGTUMOURPROFILER {
 
     /*
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    RECONCILE PURITYPLOIDY ESTIMATES
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    */
+
+    def reconcile_purityploidy = BAM_CALL_SV_CNA_TN.out.ascat_purityploidy
+        .join(BAM_CALL_SV_CNA_TN.out.ascat_metrics, by: 0)
+        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_purity_ploidy, by: 0)
+        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_ranked_solutions, by: 0)
+        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_no_fit, by: 0)
+        .join(BAM_CALL_SV_CNA_TN.out.wakhan_ranks, by: 0)
+
+    PURITYPLOIDY_RECONCILE(reconcile_purityploidy)
+
+    /*
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     CLONAL DECONVOLUTION WITH PYCLONE-VI
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
      */
@@ -861,9 +876,3 @@ workflow LONGTUMOURPROFILER {
     emit:
     versions = ch_versions // channel: [ path(versions.yml) ]
 }
-
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-THE END
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- */
