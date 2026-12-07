@@ -1,0 +1,190 @@
+name: "consensusvaf_source"
+description: |
+  Stratifies the consensus VCF's variant allele fractions by the CONS_SRC provenance tag
+  (SHARED, CLAIRS, DEEPSOMATIC) and tests whether each private tier agrees with SHARED within
+  depth bins. A tier that sits systematically low in VAF would become a false subclone in
+  PyClone-VI.
+keywords:
+  - variant allele fraction
+  - somatic variants
+  - consensus calling
+  - clairs
+  - deepsomatic
+  - vcf
+tools:
+  - "consensus_vaf_by_source.py":
+      description: |
+        Pipeline script that reads tumour read counts from FORMAT/AD with cyvcf2, falling back
+        to FORMAT/CAF and FORMAT/DP, summarises VAF per CONS_SRC and CONS_CLASS with pandas,
+        compares each private tier with SHARED per depth bin using a scipy Mann-Whitney U test
+        and plots the VAF distributions with matplotlib.
+      homepage: "https://github.com/DylanMHouse/longtumourprofiler"
+      documentation: "https://github.com/DylanMHouse/longtumourprofiler/blob/main/bin/consensus_vaf_by_source.py"
+      licence: ["MIT"]
+      identifier: ""
+
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - vcf:
+        type: file
+        description: |
+          Consensus VCF from ont_somatic_consensus.sh, with every record tagged INFO/CONS_SRC
+          and INFO/CONS_CLASS
+        pattern: "*.vcf{,.gz}"
+        ontologies:
+          - edam: "http://edamontology.org/format_3016" # VCF
+
+output:
+  sites:
+    - - meta:
+          type: map
+          description: |
+            Groovy Map containing sample information
+            e.g. `[ id:'sample1' ]`
+      - "${prefix}.vaf_by_source.sites.tsv":
+          type: file
+          description: |
+            One row per retained variant with its CONS_SRC, CONS_CLASS, ref and alt counts,
+            depth, VAF, QUAL and counts_source (AD or the CAF*DP fallback). Holds only the
+            header when no variant passes the filters.
+          pattern: "*.vaf_by_source.sites.tsv"
+          ontologies:
+            - edam: "http://edamontology.org/format_3475" # TSV
+  summary:
+    - - meta:
+          type: map
+          description: |
+            Groovy Map containing sample information
+            e.g. `[ id:'sample1' ]`
+      - "${prefix}.vaf_by_source.summary.tsv":
+          type: file
+          description: |
+            One row per CONS_SRC and CONS_CLASS with the variant count, how many used AD or the
+            fallback counts, and the median depth and VAF. Holds only the header when no
+            variant passes the filters.
+          pattern: "*.vaf_by_source.summary.tsv"
+          ontologies:
+            - edam: "http://edamontology.org/format_3475" # TSV
+  depth_matched:
+    - - meta:
+          type: map
+          description: |
+            Groovy Map containing sample information
+            e.g. `[ id:'sample1' ]`
+      - "${prefix}.vaf_by_source.depth_matched.tsv":
+          type: file
+          description: |
+            One row per depth bin and private tier with the median VAF of the tier and of
+            SHARED, their difference, the Mann-Whitney U statistic and p-value. Bins with fewer
+            than --min-bin-size variants in either tier are skipped, so the table holds only
+            the header when no bin qualifies.
+          pattern: "*.vaf_by_source.depth_matched.tsv"
+          ontologies:
+            - edam: "http://edamontology.org/format_3475" # TSV
+  png:
+    - - meta:
+          type: map
+          description: |
+            Groovy Map containing sample information
+            e.g. `[ id:'sample1' ]`
+      - "${prefix}.vaf_by_source.png":
+          type: file
+          description: |
+            VAF densities per tier and VAF against depth. Not written when no variant passes
+            the filters or when ext.args contains --no-plot.
+          pattern: "*.vaf_by_source.png"
+          ontologies:
+            - edam: "http://edamontology.org/format_3603" # PNG
+  versions_cyvcf2:
+    - - "${task.process}":
+          type: string
+          description: The name of the process
+      - "cyvcf2":
+          type: string
+          description: The name of the tool
+      - "python -c 'import cyvcf2; print(cyvcf2.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+  versions_pandas:
+    - - "${task.process}":
+          type: string
+          description: The name of the process
+      - "pandas":
+          type: string
+          description: The name of the tool
+      - "python -c 'import pandas; print(pandas.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+  versions_scipy:
+    - - "${task.process}":
+          type: string
+          description: The name of the process
+      - "scipy":
+          type: string
+          description: The name of the tool
+      - "python -c 'import scipy; print(scipy.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+
+topics:
+  versions:
+    - - ${task.process}:
+          type: string
+          description: The name of the process
+      - cyvcf2:
+          type: string
+          description: The name of the tool
+      - "python -c 'import cyvcf2; print(cyvcf2.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+    - - ${task.process}:
+          type: string
+          description: The name of the process
+      - pandas:
+          type: string
+          description: The name of the tool
+      - "python -c 'import pandas; print(pandas.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+    - - ${task.process}:
+          type: string
+          description: The name of the process
+      - scipy:
+          type: string
+          description: The name of the tool
+      - "python -c 'import scipy; print(scipy.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+
+authors:
+  - "@DylanMHouse"
+maintainers:
+  - "@DylanMHouse"
+containers:
+  docker:
+    linux/amd64:
+      name: community.wave.seqera.io/library/numpy_pandas_scipy_cyvcf2_matplotlib-base:8a25bda5c31dc7c0
+      build_id: bd-8a25bda5c31dc7c0_1
+      scan_id: sc-8d1fc2ce68601d80_1
+    linux/arm64:
+      name: community.wave.seqera.io/library/numpy_pandas_scipy_cyvcf2_matplotlib-base:3d5db9f51b7471c5
+      build_id: bd-3d5db9f51b7471c5_1
+      scan_id: sc-0e2ce14d54e008f3_1
+  singularity:
+    linux/amd64:
+      name: oras://community.wave.seqera.io/library/numpy_pandas_scipy_cyvcf2_matplotlib-base:50c918d42ec8ca06
+      build_id: bd-50c918d42ec8ca06_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/49/49bb136ff89cba46f14a9e37ee6429c9b8a329b0a8677adae268134c03fd42e8/data
+    linux/arm64:
+      name: oras://community.wave.seqera.io/library/numpy_pandas_scipy_cyvcf2_matplotlib-base:6f40af762a29ead9
+      build_id: bd-6f40af762a29ead9_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/a2/a20abad8a4136e7d8e8670b080a7769a21c457d054e14d922485fc308fcefacd/data
+  conda:
+    linux/amd64:
+      lock_file: modules/local/consensusvaf/source/.conda-lock/linux_amd64-bd-8a25bda5c31dc7c0_1.txt
+    linux/arm64:
+      lock_file: modules/local/consensusvaf/source/.conda-lock/linux_arm64-bd-3d5db9f51b7471c5_1.txt

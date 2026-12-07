@@ -63,6 +63,33 @@ SITE_COLUMNS = [
     "counts_source",
 ]
 
+SUMMARY_COLUMNS = [
+    "cons_src",
+    "cons_class",
+    "n",
+    "n_ad_counts",
+    "n_fallback_counts",
+    "median_depth",
+    "median_vaf",
+    "vaf_q25",
+    "vaf_q75",
+    "mean_vaf",
+    "frac_vaf_below_0.1",
+]
+
+DEPTH_MATCHED_COLUMNS = [
+    "cons_class",
+    "depth_bin",
+    "tier",
+    "n_tier",
+    "n_shared",
+    "median_vaf_tier",
+    "median_vaf_shared",
+    "median_difference",
+    "mannwhitney_u",
+    "p_value",
+]
+
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -236,7 +263,9 @@ def summarise(sites):
                 "frac_vaf_below_0.1": float((group["vaf"] < 0.10).mean()),
             }
         )
-    return pd.DataFrame(rows).sort_values(["cons_class", "cons_src"])
+    return pd.DataFrame(rows, columns=SUMMARY_COLUMNS).sort_values(
+        ["cons_class", "cons_src"]
+    )
 
 
 def depth_matched(sites, edges, min_bin_size):
@@ -247,7 +276,7 @@ def depth_matched(sites, edges, min_bin_size):
     them as a direction-and-magnitude check, with median_difference as the effect size.
     """
     if "SHARED" not in set(sites["cons_src"]):
-        return pd.DataFrame()
+        return pd.DataFrame(columns=DEPTH_MATCHED_COLUMNS)
 
     binned = sites.assign(depth_bin=pd.cut(sites["depth"], bins=edges, right=False))
     rows = []
@@ -280,7 +309,7 @@ def depth_matched(sites, edges, min_bin_size):
                 }
             )
 
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=DEPTH_MATCHED_COLUMNS)
 
 
 # --------------------------------------------------------------------------------------
@@ -373,9 +402,16 @@ def main():
             print(f"    dropped {count:>7}  {reason}", file=sys.stderr)
 
     if sites.empty:
-        sys.exit(
-            "ERROR: no variants left to summarise. If every record was dropped for "
-            "'no CONS_SRC tag', this VCF was not written by ont_somatic_consensus.sh"
+        # A wrong input file should still fail; a tumour with no usable variants should not.
+        if dropped["total"] and dropped["no CONS_SRC tag"] == dropped["total"]:
+            sys.exit(
+                "ERROR: no record carries a CONS_SRC tag, so this VCF was not written by "
+                "ont_somatic_consensus.sh"
+            )
+        print(
+            f"WARNING: no variants left to summarise for {args.sample_id}, so the tables "
+            "hold only their headers and no plot is written",
+            file=sys.stderr,
         )
 
     sites.to_csv(f"{args.output_prefix}.vaf_by_source.sites.tsv", sep="\t", index=False)
@@ -389,6 +425,9 @@ def main():
     matched.to_csv(
         f"{args.output_prefix}.vaf_by_source.depth_matched.tsv", sep="\t", index=False
     )
+
+    if sites.empty:
+        return
 
     if not args.no_plot:
         make_plot(sites, f"{args.output_prefix}.vaf_by_source.png", args.sample_id)
