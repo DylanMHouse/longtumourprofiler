@@ -63,14 +63,45 @@ SITE_COLUMNS = [
     "counts_source",
 ]
 
+SUMMARY_COLUMNS = [
+    "cons_src",
+    "cons_class",
+    "n",
+    "n_ad_counts",
+    "n_fallback_counts",
+    "median_depth",
+    "median_vaf",
+    "vaf_q25",
+    "vaf_q75",
+    "mean_vaf",
+    "frac_vaf_below_0.1",
+]
+
+DEPTH_MATCHED_COLUMNS = [
+    "cons_class",
+    "depth_bin",
+    "tier",
+    "n_tier",
+    "n_shared",
+    "median_vaf_tier",
+    "median_vaf_shared",
+    "median_difference",
+    "mannwhitney_u",
+    "p_value",
+]
+
 
 def parse_args():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--vcf", required=True, help="Consensus VCF (*.final.vcf.gz)")
-    parser.add_argument("--sample-id", required=True, help="Value for the sample_id column")
-    parser.add_argument("--output-prefix", required=True, help="Prefix for the four output files")
+    parser.add_argument(
+        "--sample-id", required=True, help="Value for the sample_id column"
+    )
+    parser.add_argument(
+        "--output-prefix", required=True, help="Prefix for the four output files"
+    )
     parser.add_argument(
         "--include-indels",
         action="store_true",
@@ -123,7 +154,12 @@ def read_counts(variant):
 
     fraction = float(fractions[0][0])
     depth = float(depths[0][0])
-    if not np.isfinite(fraction) or not np.isfinite(depth) or depth <= 0 or fraction < 0:
+    if (
+        not np.isfinite(fraction)
+        or not np.isfinite(depth)
+        or depth <= 0
+        or fraction < 0
+    ):
         return -1, -1, "none"
 
     alt_counts = int(round(fraction * depth))
@@ -158,7 +194,9 @@ def read_vcf(path, sample_id, keep_indels, all_contigs):
             counts["more than one ALT allele"] += 1
             continue
 
-        variant_class = variant.INFO.get("CONS_CLASS") or ("SNV" if variant.is_snp else "INDEL")
+        variant_class = variant.INFO.get("CONS_CLASS") or (
+            "SNV" if variant.is_snp else "INDEL"
+        )
         if not keep_indels and not variant.is_snp:
             counts["not an SNV"] += 1
             continue
@@ -207,7 +245,9 @@ def read_vcf(path, sample_id, keep_indels, all_contigs):
 def summarise(sites):
     """Per tier and variant class: counts, depth and VAF quantiles."""
     rows = []
-    for (source, variant_class), group in sites.groupby(["cons_src", "cons_class"], sort=False):
+    for (source, variant_class), group in sites.groupby(
+        ["cons_src", "cons_class"], sort=False
+    ):
         rows.append(
             {
                 "cons_src": source,
@@ -223,7 +263,9 @@ def summarise(sites):
                 "frac_vaf_below_0.1": float((group["vaf"] < 0.10).mean()),
             }
         )
-    return pd.DataFrame(rows).sort_values(["cons_class", "cons_src"])
+    return pd.DataFrame(rows, columns=SUMMARY_COLUMNS).sort_values(
+        ["cons_class", "cons_src"]
+    )
 
 
 def depth_matched(sites, edges, min_bin_size):
@@ -234,12 +276,14 @@ def depth_matched(sites, edges, min_bin_size):
     them as a direction-and-magnitude check, with median_difference as the effect size.
     """
     if "SHARED" not in set(sites["cons_src"]):
-        return pd.DataFrame()
+        return pd.DataFrame(columns=DEPTH_MATCHED_COLUMNS)
 
     binned = sites.assign(depth_bin=pd.cut(sites["depth"], bins=edges, right=False))
     rows = []
 
-    for (variant_class, depth_bin), group in binned.groupby(["cons_class", "depth_bin"], observed=True):
+    for (variant_class, depth_bin), group in binned.groupby(
+        ["cons_class", "depth_bin"], observed=True
+    ):
         shared = group.loc[group["cons_src"] == "SHARED", "vaf"]
         if len(shared) < min_bin_size:
             continue
@@ -265,7 +309,7 @@ def depth_matched(sites, edges, min_bin_size):
                 }
             )
 
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=DEPTH_MATCHED_COLUMNS)
 
 
 # --------------------------------------------------------------------------------------
@@ -339,36 +383,60 @@ def main():
     try:
         edges = [float(edge) for edge in args.depth_bins.split(",")]
     except ValueError:
-        sys.exit(f"ERROR: --depth-bins must be comma-separated numbers, got {args.depth_bins!r}")
+        sys.exit(
+            f"ERROR: --depth-bins must be comma-separated numbers, got {args.depth_bins!r}"
+        )
     if len(edges) < 2 or any(b <= a for a, b in zip(edges, edges[1:])):
         sys.exit("ERROR: --depth-bins must be at least two strictly increasing numbers")
 
-    sites, dropped = read_vcf(args.vcf, args.sample_id, args.include_indels, args.all_contigs)
+    sites, dropped = read_vcf(
+        args.vcf, args.sample_id, args.include_indels, args.all_contigs
+    )
 
-    print(f"{args.sample_id}: kept {len(sites)} of {dropped['total']} VCF records", file=sys.stderr)
+    print(
+        f"{args.sample_id}: kept {len(sites)} of {dropped['total']} VCF records",
+        file=sys.stderr,
+    )
     for reason, count in dropped.items():
         if reason != "total" and count:
             print(f"    dropped {count:>7}  {reason}", file=sys.stderr)
 
     if sites.empty:
-        sys.exit(
-            "ERROR: no variants left to summarise. If every record was dropped for "
-            "'no CONS_SRC tag', this VCF was not written by ont_somatic_consensus.sh"
+        # A wrong input file should still fail; a tumour with no usable variants should not.
+        if dropped["total"] and dropped["no CONS_SRC tag"] == dropped["total"]:
+            sys.exit(
+                "ERROR: no record carries a CONS_SRC tag, so this VCF was not written by "
+                "ont_somatic_consensus.sh"
+            )
+        print(
+            f"WARNING: no variants left to summarise for {args.sample_id}, so the tables "
+            "hold only their headers and no plot is written",
+            file=sys.stderr,
         )
 
     sites.to_csv(f"{args.output_prefix}.vaf_by_source.sites.tsv", sep="\t", index=False)
 
     summary = summarise(sites)
-    summary.to_csv(f"{args.output_prefix}.vaf_by_source.summary.tsv", sep="\t", index=False)
+    summary.to_csv(
+        f"{args.output_prefix}.vaf_by_source.summary.tsv", sep="\t", index=False
+    )
 
     matched = depth_matched(sites, edges, args.min_bin_size)
-    matched.to_csv(f"{args.output_prefix}.vaf_by_source.depth_matched.tsv", sep="\t", index=False)
+    matched.to_csv(
+        f"{args.output_prefix}.vaf_by_source.depth_matched.tsv", sep="\t", index=False
+    )
+
+    if sites.empty:
+        return
 
     if not args.no_plot:
         make_plot(sites, f"{args.output_prefix}.vaf_by_source.png", args.sample_id)
 
     print("\nper-tier summary", file=sys.stderr)
-    print(summary.to_string(index=False, float_format=lambda value: f"{value:.4g}"), file=sys.stderr)
+    print(
+        summary.to_string(index=False, float_format=lambda value: f"{value:.4g}"),
+        file=sys.stderr,
+    )
 
     fallback = int((sites["counts_source"] == "CAF*DP").sum())
     if fallback:
@@ -385,10 +453,14 @@ def main():
             file=sys.stderr,
         )
     else:
-        largest = matched.reindex(matched["median_difference"].abs().sort_values(ascending=False).index)
+        largest = matched.reindex(
+            matched["median_difference"].abs().sort_values(ascending=False).index
+        )
         print("\nlargest depth-matched VAF differences against SHARED", file=sys.stderr)
         print(
-            largest.head(5).to_string(index=False, float_format=lambda value: f"{value:.4g}"),
+            largest.head(5).to_string(
+                index=False, float_format=lambda value: f"{value:.4g}"
+            ),
             file=sys.stderr,
         )
 

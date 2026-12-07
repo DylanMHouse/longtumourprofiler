@@ -27,6 +27,7 @@ include { PHARMCAT_PIPELINE } from '../modules/local/pharmcat/pipeline/main'
 include { HLALOH } from '../modules/local/hlaloh/main'
 include { SCARHRD } from '../modules/local/scarhrd/main'
 include { PURITYPLOIDY_RECONCILE } from '../modules/local/purityploidy/reconcile/main'
+include { CONSENSUSVAF_SOURCE } from '../modules/local/consensusvaf/source/main'
 include { PYCLONEVI_PREPARE } from '../modules/local/pyclonevi/prepare/main'
 include { PYCLONEVI_FIT } from '../modules/local/pyclonevi/fit/main'
 include { PHYCLONE_RUN } from '../modules/local/phyclone/run/main'
@@ -769,6 +770,8 @@ workflow LONGTUMOURPROFILER {
         ch_exome_bed,
         params.genome.toLowerCase(),
     )
+
+    CONSENSUSVAF_SOURCE(ONTCONSENSUS.out.consensus_vcf)
 
     /*
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
