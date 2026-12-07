@@ -779,12 +779,16 @@ workflow LONGTUMOURPROFILER {
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     */
 
+
     def reconcile_purityploidy = BAM_CALL_SV_CNA_TN.out.ascat_purityploidy
-        .join(BAM_CALL_SV_CNA_TN.out.ascat_metrics, by: 0)
-        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_purity_ploidy, by: 0)
-        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_ranked_solutions, by: 0)
-        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_no_fit, by: 0)
-        .join(BAM_CALL_SV_CNA_TN.out.wakhan_ranks, by: 0)
+        .join(BAM_CALL_SV_CNA_TN.out.ascat_metrics, by: 0, remainder: true)
+        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_purity_ploidy, by: 0, remainder: true)
+        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_ranked_solutions, by: 0, remainder: true)
+        .join(BAM_CALL_SV_CNA_TN.out.savana_cna_no_fit, by: 0, remainder: true)
+        .join(BAM_CALL_SV_CNA_TN.out.wakhan_ranks, by: 0, remainder: true)
+        .filter { row -> row[1] != null }
+        .map { row -> row.collect { value -> value ?: [] } }
+
 
     PURITYPLOIDY_RECONCILE(reconcile_purityploidy)
 
