@@ -1,0 +1,164 @@
+name: "purityploidy_reconcile"
+description: |
+  Reconciles the tumour purity and ploidy estimates from ASCAT, SAVANA and Wakhan into one row
+  per sample. Reports the spread across callers and flags samples where the callers disagree,
+  because a purity error shifts every PyClone-VI and PhyClone cellular prevalence estimate.
+keywords:
+  - purity
+  - ploidy
+  - copy number
+  - ascat
+  - savana
+  - wakhan
+tools:
+  - "purity_ploidy_reconcile.py":
+      description: |
+        Pipeline script that reads each caller's best purity and ploidy solution with pandas,
+        computes the minimum, maximum and spread across callers, and flags spreads above
+        --max-purity-spread (default 0.10) and --max-ploidy-spread (default 0.50).
+      homepage: "https://github.com/DylanMHouse/longtumourprofiler"
+      documentation: "https://github.com/DylanMHouse/longtumourprofiler/blob/main/bin/purity_ploidy_reconcile.py"
+      licence: ["MIT"]
+      identifier: ""
+
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - ascat_purityploidy:
+        type: file
+        description: |
+          ASCAT purity and ploidy table (columns AberrantCellFraction, Ploidy).
+          A value of 0 means ASCAT found no solution and is reported as missing.
+        pattern: "*purityploidy.txt"
+        ontologies:
+          - edam: "http://edamontology.org/format_3475" # TSV
+    - ascat_metrics:
+        type: file
+        description: ASCAT quality metrics table. Supplies the goodness-of-fit column.
+        pattern: "*metrics.txt"
+        optional: true
+        ontologies:
+          - edam: "http://edamontology.org/format_3475" # TSV
+    - savana_fitted:
+        type: file
+        description: SAVANA fitted purity and ploidy solution. Takes precedence over savana_ranked.
+        pattern: "*_fitted_purity_ploidy.tsv"
+        optional: true
+        ontologies:
+          - edam: "http://edamontology.org/format_3475" # TSV
+    - savana_ranked:
+        type: file
+        description: |
+          SAVANA ranked purity and ploidy solutions. The lowest rank is used, and only when
+          savana_fitted is not given.
+        pattern: "*_ranked_solutions.tsv"
+        optional: true
+        ontologies:
+          - edam: "http://edamontology.org/format_3475" # TSV
+    - savana_nofit:
+        type: file
+        description: |
+          File SAVANA writes when it finds no acceptable purity and ploidy fit. Only its presence
+          is used; it sets the savana_no_fit column.
+        pattern: "*No_fit_found_PARAMS.tsv"
+        optional: true
+        ontologies:
+          - edam: "http://edamontology.org/format_3475" # TSV
+    - wakhan_ranks:
+        type: file
+        description: Wakhan ranked purity and ploidy solutions. The lowest rank is used.
+        pattern: "solutions_ranks.tsv"
+        optional: true
+        ontologies:
+          - edam: "http://edamontology.org/format_3475" # TSV
+
+output:
+  tsv:
+    - - meta:
+          type: map
+          description: |
+            Groovy Map containing sample information
+            e.g. `[ id:'sample1' ]`
+      - "${prefix}.reconciled_purityploidy.tsv":
+          type: file
+          description: |
+            One-row table with each caller's purity and ploidy, the ASCAT goodness of fit, the
+            number of purity estimates, the minimum, maximum and spread of purity and ploidy, the
+            purity_flag and ploidy_flag disagreement flags, savana_no_fit and free-text notes.
+            Concatenate across samples for a cohort view.
+          pattern: "*.reconciled_purityploidy.tsv"
+          ontologies:
+            - edam: "http://edamontology.org/format_3475" # TSV
+  versions_pandas:
+    - - "${task.process}":
+          type: string
+          description: The name of the process
+      - "pandas":
+          type: string
+          description: The name of the tool
+      - "python -c 'import pandas; print(pandas.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+  versions_numpy:
+    - - "${task.process}":
+          type: string
+          description: The name of the process
+      - "numpy":
+          type: string
+          description: The name of the tool
+      - "python -c 'import numpy; print(numpy.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+
+topics:
+  versions:
+    - - ${task.process}:
+          type: string
+          description: The name of the process
+      - pandas:
+          type: string
+          description: The name of the tool
+      - "python -c 'import pandas; print(pandas.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+    - - ${task.process}:
+          type: string
+          description: The name of the process
+      - numpy:
+          type: string
+          description: The name of the tool
+      - "python -c 'import numpy; print(numpy.__version__)'":
+          type: eval
+          description: The expression to obtain the version of the tool
+
+authors:
+  - "@DylanMHouse"
+maintainers:
+  - "@DylanMHouse"
+containers:
+  docker:
+    linux/amd64:
+      name: community.wave.seqera.io/library/numpy_pandas:bc4688c1a5f4584e
+      build_id: bd-bc4688c1a5f4584e_1
+      scan_id: sc-c1c09535d3faf2eb_1
+    linux/arm64:
+      name: community.wave.seqera.io/library/numpy_pandas:53ca93fa217dcc17
+      build_id: bd-53ca93fa217dcc17_1
+      scan_id: sc-7d0e0e383735096f_1
+  singularity:
+    linux/arm64:
+      name: oras://community.wave.seqera.io/library/numpy_pandas:4a5e0dcfe2823138
+      build_id: bd-4a5e0dcfe2823138_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/0e/0e66c31eec0a41e0829ff52048b4710dd1c772e20e48aa09f27f1b7081667f85/data
+    linux/amd64:
+      name: oras://community.wave.seqera.io/library/numpy_pandas:619aeac9253df8ab
+      build_id: bd-619aeac9253df8ab_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/33/33fa8d34bfa203dd5810f3c59c636df3ed30fe6911672d4e88d75eb22aa34fd1/data
+  conda:
+    linux/amd64:
+      lock_file: modules/local/purityploidy/reconcile/.conda-lock/linux_amd64-bd-bc4688c1a5f4584e_1.txt
+    linux/arm64:
+      lock_file: modules/local/purityploidy/reconcile/.conda-lock/linux_arm64-bd-53ca93fa217dcc17_1.txt

@@ -79,8 +79,12 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--sample-id", required=True, help="Value for the sample_id column")
-    parser.add_argument("--ascat-purityploidy", required=True, help="ASCAT purityploidy.txt")
+    parser.add_argument(
+        "--sample-id", required=True, help="Value for the sample_id column"
+    )
+    parser.add_argument(
+        "--ascat-purityploidy", required=True, help="ASCAT purityploidy.txt"
+    )
     parser.add_argument("--ascat-metrics", help="ASCAT metrics.txt")
     parser.add_argument("--savana-fitted", help="SAVANA *_fitted_purity_ploidy.tsv")
     parser.add_argument("--savana-ranked", help="SAVANA *_ranked_solutions.tsv")
@@ -100,7 +104,6 @@ def parse_args():
     )
     parser.add_argument("--output", required=True, help="One-row TSV to write")
     return parser.parse_args()
-
 
 
 # Header sniffing
@@ -157,8 +160,6 @@ def best_row(frame, path):
     return frame.iloc[0]
 
 
-
-
 # Per-caller readers
 def read_ascat(path, notes):
     """ASCAT writes AberrantCellFraction and Ploidy, and 0 for both when it finds no fit."""
@@ -173,7 +174,9 @@ def read_ascat(path, notes):
     ploidy = float(frame["Ploidy"].iloc[0])
 
     if not 0 < purity <= 1:
-        notes.append(f"ASCAT purity {purity} is outside (0, 1], so ASCAT found no solution")
+        notes.append(
+            f"ASCAT purity {purity} is outside (0, 1], so ASCAT found no solution"
+        )
         purity = np.nan
     if not ploidy > 0:
         notes.append(f"ASCAT ploidy {ploidy} is not positive")
@@ -212,12 +215,17 @@ def read_sniffed(path, label, notes):
 
     # Some callers report purity as a percentage rather than a fraction.
     if pd.notna(purity) and purity > 1.0:
-        notes.append(f"{label} purity {purity} looked like a percentage, so it was divided by 100")
+        notes.append(
+            f"{label} purity {purity} looked like a percentage, so it was divided by 100"
+        )
         purity = purity / 100.0
 
-    notes.append(f"{label}: read purity from '{purity_column}' and ploidy from '{ploidy_column}'")
-    return float(purity) if pd.notna(purity) else np.nan, float(ploidy) if pd.notna(ploidy) else np.nan
-
+    notes.append(
+        f"{label}: read purity from '{purity_column}' and ploidy from '{ploidy_column}'"
+    )
+    return float(purity) if pd.notna(purity) else np.nan, float(ploidy) if pd.notna(
+        ploidy
+    ) else np.nan
 
 
 # Main
@@ -257,8 +265,12 @@ def main():
     if n_estimates < 2:
         notes.append("fewer than two purity estimates, so no spread could be computed")
 
-    purity_flag = bool(pd.notna(purity_spread) and purity_spread > args.max_purity_spread)
-    ploidy_flag = bool(pd.notna(ploidy_spread) and ploidy_spread > args.max_ploidy_spread)
+    purity_flag = bool(
+        pd.notna(purity_spread) and purity_spread > args.max_purity_spread
+    )
+    ploidy_flag = bool(
+        pd.notna(ploidy_spread) and ploidy_spread > args.max_ploidy_spread
+    )
 
     row = {
         "sample_id": args.sample_id,
@@ -282,7 +294,9 @@ def main():
         "notes": "; ".join(notes),
     }
 
-    pd.DataFrame([row], columns=OUTPUT_COLUMNS).to_csv(args.output, sep="\t", index=False)
+    pd.DataFrame([row], columns=OUTPUT_COLUMNS).to_csv(
+        args.output, sep="\t", index=False
+    )
 
     print(f"{args.sample_id}: {n_estimates} purity estimate(s)", file=sys.stderr)
     for caller, purity, ploidy in [
@@ -292,7 +306,10 @@ def main():
     ]:
         shown_purity = "NA" if pd.isna(purity) else f"{purity:.3f}"
         shown_ploidy = "NA" if pd.isna(ploidy) else f"{ploidy:.3f}"
-        print(f"    {caller}  purity {shown_purity:>6}  ploidy {shown_ploidy:>6}", file=sys.stderr)
+        print(
+            f"    {caller}  purity {shown_purity:>6}  ploidy {shown_ploidy:>6}",
+            file=sys.stderr,
+        )
 
     if purity_flag:
         print(
