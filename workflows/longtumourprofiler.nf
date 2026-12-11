@@ -162,8 +162,8 @@ workflow LONGTUMOURPROFILER {
         if (unknown_genes) {
             error("--specimmune_genes takes HLA, KIR, CYP and IG_TR, not: ${unknown_genes.join(', ')}")
         }
-        if ('IG_TR' in specimmune_genes && !params.specimmune_hg38) {
-            error("IG_TR typing needs --specimmune_hg38, a no-alt hg38 fasta (bwa-indexed, with .fai)")
+        if (['CYP', 'IG_TR'].intersect(specimmune_genes) && !params.specimmune_hg38) {
+            error("CYP and IG_TR typing need --specimmune_hg38, a no-alt hg38 fasta (bwa-indexed, with .fai)")
         }
     }
 
